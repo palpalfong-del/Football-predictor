@@ -68,3 +68,27 @@ def test_dixon_coles_gradient():
     x0[-1] = -0.1
     num = approx_fprime(x0, lambda p: f(p)[0], 1e-6)
     assert np.allclose(num, f(x0)[1], rtol=1e-3, atol=1e-3)
+
+
+def test_best_bet_recommendation():
+    from fpredict.engine import add_market_and_value
+
+    df = pd.DataFrame([
+        {
+            "ensemble_pH": 0.60, "ensemble_pD": 0.22, "ensemble_pA": 0.18, "ensemble_pO25": 0.52,
+            "odds_h": 2.00, "odds_d": 3.50, "odds_a": 4.00, "odds_o25": 1.85, "odds_u25": 1.95,
+            "mkt_h": 1.95, "mkt_d": 3.50, "mkt_a": 4.00, "mkt_o25": 1.85, "mkt_u25": 1.95,
+        },
+        {
+            "ensemble_pH": 0.40, "ensemble_pD": 0.30, "ensemble_pA": 0.30, "ensemble_pO25": 0.45,
+            "odds_h": np.nan, "odds_d": np.nan, "odds_a": np.nan, "odds_o25": np.nan, "odds_u25": np.nan,
+            "mkt_h": np.nan, "mkt_d": np.nan, "mkt_a": np.nan, "mkt_o25": np.nan, "mkt_u25": np.nan,
+        },
+    ])
+    out = add_market_and_value(df, edge_min=0.05)
+    assert out.loc[0, "value_pick"] == "主勝"
+    assert "主勝 @2.00" in out.loc[0, "best_bet"]
+    assert "Edge +20.0%" in out.loc[0, "best_bet_reason"]
+    assert out.loc[1, "value_pick"] == ""
+    assert "小2.5" in out.loc[1, "best_bet"]
+    assert "公平賠率" in out.loc[1, "best_bet_reason"]
