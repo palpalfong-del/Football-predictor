@@ -177,12 +177,13 @@
             </div>
           </div>
 
-          <!-- Value bet card -->
-          <div id="sim-value-box" class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-2">
+          <!-- Best Bet & Value Analysis -->
+          <div id="sim-value-box" class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-2.5">
             <div class="flex items-center justify-between">
-              <h3 class="text-xs font-semibold uppercase tracking-wider text-[var(--muted-foreground)]">賠率對比與價值分析（1/4 Kelly）</h3>
+              <h3 class="text-xs font-semibold uppercase tracking-wider text-[var(--muted-foreground)]">🎯 本場最值得投注分析（1/4 Kelly）</h3>
               <span class="text-xs text-[var(--muted-foreground)]">門檻 Edge ≥ 5%</span>
             </div>
+            <div id="sim-best-bet" class="p-3 rounded-lg border border-[var(--primary)] bg-[var(--background)] text-xs space-y-1"></div>
             <div id="sim-value-content" class="text-xs"></div>
           </div>
         </div>
@@ -222,6 +223,8 @@
           <span id="fx-edge-val" class="font-mono w-9 text-right">5%</span>
         </div>
       </div>
+
+      <div id="fx-top-picks" class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-2.5"></div>
 
       <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl overflow-hidden">
         <div class="overflow-x-auto">
@@ -495,7 +498,7 @@
         </span>
       `).join("");
 
-      // Value calculation
+      // Value calculation & Best Bet explanation
       const oddsInputs = [
         { label: "主勝", p: sBlend.pH, o: parseFloat(document.getElementById("sim-oh").value) },
         { label: "和局", p: sBlend.pD, o: parseFloat(document.getElementById("sim-od").value) },
@@ -504,18 +507,54 @@
         { label: "小2.5", p: 1 - sBlend.pO25, o: parseFloat(document.getElementById("sim-ou").value) },
       ].filter(x => !isNaN(x.o) && x.o > 1.01);
 
+      const dirCands = [
+        { label: "主勝", p: sBlend.pH },
+        { label: "和局", p: sBlend.pD },
+        { label: "客勝", p: sBlend.pA },
+        { label: "大2.5", p: sBlend.pO25 },
+        { label: "小2.5", p: 1 - sBlend.pO25 },
+      ].sort((a, b) => b.p - a.p);
+      const topDir = dirCands[0];
+      const minNeedOdds = 1.05 / Math.max(topDir.p, 1e-6);
+      const bestBox = document.getElementById("sim-best-bet");
+
       const vc = document.getElementById("sim-value-content");
       if (!oddsInputs.length) {
-        vc.innerHTML = `<span class="text-[var(--muted-foreground)]">在上方輸入任一盤口賠率，即可即時計算期望值 (Edge) 與 1/4 Kelly 建議注碼。</span>`;
+        bestBox.style.borderColor = "var(--primary)";
+        bestBox.innerHTML = `
+          <div class="font-semibold">方向首選：【${topDir.label}】（模型預估機率 ${(topDir.p * 100).toFixed(1)}%，公平賠率 ${fair(topDir.p)}）</div>
+          <div class="text-[var(--muted-foreground)]">尚未輸入賠率；若莊家開盤 <strong class="text-[var(--foreground)]">≥ ${minNeedOdds.toFixed(2)}</strong> 即達 5% 價值門檻，為本場最值得留意項目。</div>
+        `;
+        vc.innerHTML = `<span class="text-[var(--muted-foreground)]">在上方輸入任一盤口賠率，即可即時計算各盤口 Edge 與 1/4 Kelly 建議注碼。</span>`;
       } else {
-        vc.innerHTML = `<div class="flex flex-wrap gap-2">` + oddsInputs.map(x => {
+        const evaluated = oddsInputs.map(x => {
           const edge = x.p * x.o - 1;
           const kelly = Math.max(0, (x.p * x.o - 1) / (x.o - 1)) * 0.25;
-          const good = edge >= 0.05;
+          return { ...x, edge, kelly };
+        });
+        const qualified = evaluated.filter(x => x.edge >= 0.05 && x.o <= 7.0).sort((a, b) => (b.kelly - a.kelly) || (b.edge - a.edge));
+        if (qualified.length) {
+          const best = qualified[0];
+          const warn = best.o >= 4.0 ? "（屬高賠冷門，波動較大請控管注碼）" : "";
+          bestBox.style.borderColor = "var(--primary)";
+          bestBox.innerHTML = `
+            <div class="font-semibold">最值得投注：【${best.label}】@${best.o.toFixed(2)}（Edge +${(best.edge * 100).toFixed(1)}% · 建議注碼 ${(best.kelly * 100).toFixed(1)}%）</div>
+            <div class="text-[var(--muted-foreground)]">模型機率 ${(best.p * 100).toFixed(1)}% 高於賠率隱含機率 ${(100 / best.o).toFixed(1)}%，風險調整後（1/4 Kelly）期望效益最高${warn}。</div>
+          `;
+        } else {
+          const closest = [...evaluated].sort((a, b) => b.edge - a.edge)[0];
+          bestBox.style.borderColor = "var(--border)";
+          bestBox.innerHTML = `
+            <div class="font-semibold">暫無價值投注（建議觀望）</div>
+            <div class="text-[var(--muted-foreground)]">現有盤口最高 Edge 僅 ${closest.edge >= 0 ? "+" : ""}${(closest.edge * 100).toFixed(1)}%（${closest.label} @${closest.o.toFixed(2)}），未達 5% 門檻；純方向最看好【${topDir.label}】（需賠率 ≥ ${minNeedOdds.toFixed(2)} 才具價值）。</div>
+          `;
+        }
+        vc.innerHTML = `<div class="flex flex-wrap gap-2">` + evaluated.map(x => {
+          const good = x.edge >= 0.05;
           return `<div class="px-3 py-2 rounded-lg border ${good ? "border-[var(--primary)]" : "border-[var(--border)]"} bg-[var(--background)] font-mono">
             <span class="font-sans font-medium">${x.label}</span> @${x.o.toFixed(2)} →
-            <span class="${good ? "font-bold" : "text-[var(--muted-foreground)]"}">Edge ${edge >= 0 ? "+" : ""}${(edge * 100).toFixed(1)}%</span>
-            ${good ? ` · 注碼 <strong>${(kelly * 100).toFixed(1)}%</strong>` : ""}
+            <span class="${good ? "font-bold" : "text-[var(--muted-foreground)]"}">Edge ${x.edge >= 0 ? "+" : ""}${(x.edge * 100).toFixed(1)}%</span>
+            ${good ? ` · 注碼 <strong>${(x.kelly * 100).toFixed(1)}%</strong>` : ""}
           </div>`;
         }).join("") + `</div>`;
       }
@@ -549,22 +588,38 @@
 
     function computePick(f, minEdge) {
       const cands = [
-        { name: "主勝", p: f.pH, o: f.oddsH },
-        { name: "和局", p: f.pD, o: f.oddsD },
-        { name: "客勝", p: f.pA, o: f.oddsA },
-        { name: "大2.5", p: f.pO25, o: f.oddsO25 },
-        { name: "小2.5", p: 1 - f.pO25, o: f.oddsU25 },
+        { name: "主勝", p: f.pH, o: f.oddsH, mkt: f.mktH },
+        { name: "和局", p: f.pD, o: f.oddsD, mkt: f.mktD },
+        { name: "客勝", p: f.pA, o: f.oddsA, mkt: f.mktA },
+        { name: "大2.5", p: f.pO25, o: f.oddsO25, mkt: null },
+        { name: "小2.5", p: 1 - f.pO25, o: f.oddsU25, mkt: null },
       ];
       let best = null;
       for (const c of cands) {
         if (!c.o || c.o > 7.0) continue;
         const e = c.p * c.o - 1;
-        if (e >= minEdge && (!best || e > best.edge)) {
+        if (e >= minEdge) {
           const k = Math.max(0, e / (c.o - 1)) * 0.25;
-          best = { name: c.name, o: c.o, edge: e, stake: k };
+          if (!best || k > best.stake || (k === best.stake && e > best.edge)) {
+            best = { name: c.name, o: c.o, edge: e, stake: k, p: c.p, mkt: c.mkt };
+          }
         }
       }
       return best;
+    }
+
+    function explainFixtureBest(f, best, minEdge) {
+      if (best) {
+        const mktTxt = best.mkt ? ` vs 市場 ${pct(best.mkt)}` : "";
+        const warn = best.o >= 4.0 ? "（高賠冷門，波動較大）" : "";
+        return `🎯 最值得投注：【${best.name}】@${best.o.toFixed(2)} — 模型機率 ${pct(best.p)}${mktTxt}，Edge +${(best.edge * 100).toFixed(1)}%，1/4 Kelly 建議注碼 ${(best.stake * 100).toFixed(1)}%${warn}`;
+      }
+      const topDir = [
+        { name: "主勝", p: f.pH }, { name: "和局", p: f.pD }, { name: "客勝", p: f.pA },
+        { name: "大2.5", p: f.pO25 }, { name: "小2.5", p: 1 - f.pO25 }
+      ].sort((a, b) => b.p - a.p)[0];
+      const needOdds = (1 + minEdge) / Math.max(topDir.p, 1e-6);
+      return `🎯 本場暫無達標價值投注（門檻 Edge ≥ ${(minEdge * 100).toFixed(0)}%）；純方向最看好【${topDir.name}】（${pct(topDir.p)}，需賠率 ≥ ${needOdds.toFixed(2)} 才具價值）`;
     }
 
     function renderFixtures() {
@@ -581,6 +636,34 @@
           if (onlyVal && !best) return false;
           return true;
         });
+
+      // Top 3 most worthwhile picks across currently filtered matches (prefer steady odds < 4.0 when Kelly is similar)
+      const topBox = document.getElementById("fx-top-picks");
+      const topPicks = rows.filter(r => r.best).sort((a, b) => b.best.stake - a.best.stake).slice(0, 3);
+      if (!topPicks.length) {
+        topBox.innerHTML = `<div class="text-xs text-[var(--muted-foreground)]">🎯 目前篩選條件下沒有符合 Edge ≥ ${fxEdge.value}% 的價值投注。</div>`;
+      } else {
+        topBox.innerHTML = `
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="text-xs font-semibold uppercase tracking-wider text-[var(--muted-foreground)]">🏆 本期最值得投注精選（依 1/4 Kelly 風險調整效益排序）</h3>
+            <span class="text-xs text-[var(--muted-foreground)]">共 ${rows.filter(r => r.best).length} 場達標</span>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            ${topPicks.map(({ f, best }, rank) => `
+              <div class="p-3 rounded-lg border ${rank === 0 ? "border-[var(--primary)]" : "border-[var(--border)]"} bg-[var(--background)] text-xs space-y-1">
+                <div class="flex items-center justify-between font-semibold">
+                  <span>#${rank + 1} ${f.home} vs ${f.away}</span>
+                  <span class="font-mono text-[var(--muted-foreground)]">${f.league}</span>
+                </div>
+                <div class="font-mono">
+                  推薦 <strong>${best.name} @${best.o.toFixed(2)}</strong> · Edge <strong>+${(best.edge * 100).toFixed(1)}%</strong> · 注碼 <strong>${(best.stake * 100).toFixed(1)}%</strong>
+                </div>
+                <div class="text-[var(--muted-foreground)]">模型機率 ${pct(best.p)}${best.mkt ? ` vs 市場 ${pct(best.mkt)}` : ""}</div>
+              </div>
+            `).join("")}
+          </div>
+        `;
+      }
 
       const tbody = document.getElementById("fx-tbody");
       if (!rows.length) {
@@ -606,13 +689,15 @@
       tbody.querySelectorAll("tr[data-idx]").forEach(tr => {
         tr.addEventListener("click", () => {
           const f = DATA.fixtures[parseInt(tr.dataset.idx, 10)];
+          const best = computePick(f, minEdge);
           const d = document.getElementById("fx-detail");
           d.classList.remove("hidden");
           d.innerHTML = `
             <div class="flex flex-wrap items-center justify-between gap-2">
               <strong class="text-sm">${f.home} vs ${f.away}（${f.league} · ${f.date}）</strong>
-              <span class="text-[var(--muted-foreground)]">點擊任一場次可比較三模型預測</span>
+              <span class="text-[var(--muted-foreground)]">三模型獨立預測對比</span>
             </div>
+            <div class="p-2.5 rounded-lg border border-[var(--primary)] bg-[var(--background)]">${explainFixtureBest(f, best, minEdge)}</div>
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 font-mono pt-1">
               <div class="p-2 rounded border border-[var(--border)] bg-[var(--background)]">Elo+Poisson：${pct(f.models.elo[0], 0)} / ${pct(f.models.elo[1], 0)} / ${pct(f.models.elo[2], 0)}</div>
               <div class="p-2 rounded border border-[var(--border)] bg-[var(--background)]">Dixon-Coles：${pct(f.models.dc[0], 0)} / ${pct(f.models.dc[1], 0)} / ${pct(f.models.dc[2], 0)}</div>
