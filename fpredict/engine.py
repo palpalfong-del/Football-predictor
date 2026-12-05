@@ -115,7 +115,7 @@ def predict_block(feats_train_pool: pd.DataFrame, league_hist: pd.DataFrame, tar
 # ---------------------------------------------------------------- 實際預測輸出
 def add_market_and_value(pred: pd.DataFrame, model: str = "ensemble", edge_min: float = 0.05,
                          max_odds: float = 7.0, kelly_mult: float = 0.25) -> pd.DataFrame:
-    """加入市場隱含機率、各盤口 edge、建議注碼（分數 Kelly）。"""
+    """加入市場隱含機率、各盤口 edge、建議注碼（分數 Kelly），並闡明最值得投注項目。"""
     pred = pred.copy()
     mk = devig(pred.mkt_h, pred.mkt_d, pred.mkt_a)
     pred["mkt_pH"], pred["mkt_pD"], pred["mkt_pA"] = mk[:, 0], mk[:, 1], mk[:, 2]
@@ -123,27 +123,70 @@ def add_market_and_value(pred: pd.DataFrame, model: str = "ensemble", edge_min: 
     pred["mkt_pO25"] = ou[:, 0]
 
     candidates = {
-        "主勝": (pred[f"{model}_pH"], pred.odds_h),
-        "和局": (pred[f"{model}_pD"], pred.odds_d),
-        "客勝": (pred[f"{model}_pA"], pred.odds_a),
-        "大2.5": (pred[f"{model}_pO25"], pred.odds_o25),
-        "小2.5": (1 - pred[f"{model}_pO25"], pred.odds_u25),
+        "主勝": (pred[f"{model}_pH"], pred.odds_h, pred.get("mkt_pH")),
+        "和局": (pred[f"{model}_pD"], pred.odds_d, pred.get("mkt_pD")),
+        "客勝": (pred[f"{model}_pA"], pred.odds_a, pred.get("mkt_pA")),
+        "大2.5": (pred[f"{model}_pO25"], pred.odds_o25, pred.get("mkt_pO25")),
+        "小2.5": (1 - pred[f"{model}_pO25"], pred.odds_u25, 1 - pred["mkt_pO25"] if "mkt_pO25" in pred else None),
     }
     picks, edges, stakes, odds_used = [], [], [], []
+    best_bets, best_reasons = [], []
+
     for i in range(len(pred)):
-        best = None
-        for name, (p, o) in candidates.items():
-            pi, oi = float(p.iloc[i]), float(o.iloc[i]) if pd.notna(o.iloc[i]) else np.nan
+        row = pred.iloc[i]
+        scored = []
+        all_with_odds = []
+        for name, (p, o, mp) in candidates.items():
+            pi = float(p.iloc[i])
+            oi = float(o.iloc[i]) if pd.notna(o.iloc[i]) else np.nan
+            mpi = float(mp.iloc[i]) if mp is not None and pd.notna(mp.iloc[i]) else np.nan
             if np.isnan(oi) or oi > max_odds:
                 continue
             e = float(edge(pi, oi))
-            if e >= edge_min and (best is None or e > best[1]):
-                best = (name, e, float(kelly_fraction(pi, oi)) * kelly_mult, oi)
-        if best:
-            picks.append(best[0]); edges.append(best[1]); stakes.append(best[2]); odds_used.append(best[3])
+            k = float(kelly_fraction(pi, oi)) * kelly_mult
+            all_with_odds.append((name, e, k, oi, pi, mpi))
+            if e >= edge_min:
+                # 優先考慮風險調整後注碼（1/4 Kelly）較高者，避免高賠冷門單純因賠率大而排第一
+                scored.append((name, e, k, oi, pi, mpi))
+
+        if scored:
+            scored.sort(key=lambda x: (x[2], x[1]), reverse=True)
+            top = scored[0]
+            picks.append(top[0]); edges.append(top[1]); stakes.append(top[2]); odds_used.append(top[3])
+            best_bets.append(f"{top[0]} @{top[3]:.2f}")
+            mkt_txt = f" vs 市場 {top[5]:.1%}" if not np.isnan(top[5]) else ""
+            warn = "（高賠冷門，波動較大）" if top[3] >= 4.0 else ""
+            best_reasons.append(
+                f"模型機率 {top[4]:.1%}{mkt_txt}，Edge {top[1]:+.1%}、1/4 Kelly 建議注碼 {top[2]:.1%}{warn}"
+            )
         else:
             picks.append(""); edges.append(np.nan); stakes.append(np.nan); odds_used.append(np.nan)
+            # 沒有達標價值投注時，找信心最高的方向並說明進場賠率門檻
+            dir_cands = [
+                ("主勝", float(row[f"{model}_pH"])),
+                ("和局", float(row[f"{model}_pD"])),
+                ("客勝", float(row[f"{model}_pA"])),
+                ("大2.5", float(row[f"{model}_pO25"])),
+                ("小2.5", float(1.0 - row[f"{model}_pO25"])),
+            ]
+            top_dir, top_p = max(dir_cands, key=lambda x: x[1])
+            min_good_odds = (1.0 + edge_min) / max(top_p, 1e-6)
+            if all_with_odds:
+                max_e_item = max(all_with_odds, key=lambda x: x[1])
+                best_bets.append("暫無價值投注")
+                best_reasons.append(
+                    f"現有賠率最高 Edge 僅 {max_e_item[1]:+.1%}（{max_e_item[0]} @{max_e_item[3]:.2f}），未達 {edge_min:.0%} 門檻；"
+                    f"純方向最看好【{top_dir}】（{top_p:.1%}，需賠率 ≥ {min_good_odds:.2f} 才具價值）"
+                )
+            else:
+                best_bets.append(f"方向首選：{top_dir}")
+                best_reasons.append(
+                    f"未提供賠率；模型信心最高為【{top_dir}】（機率 {top_p:.1%}，公平賠率 {1/top_p:.2f}），"
+                    f"若莊家開盤 ≥ {min_good_odds:.2f} 即達 {edge_min:.0%} 價值門檻"
+                )
+
     pred["value_pick"], pred["value_edge"], pred["value_stake"], pred["value_odds"] = picks, edges, stakes, odds_used
+    pred["best_bet"], pred["best_bet_reason"] = best_bets, best_reasons
     return pred
 
 

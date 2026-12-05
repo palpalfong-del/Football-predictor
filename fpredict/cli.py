@@ -66,10 +66,8 @@ def cmd_predict(a):
     print(f"\n最可能比分（集成）：{format_top_scores(mats[pred.index[0]], 5)}")
     if a.odds:
         print(f"市場去水機率 主/和/客：{r.mkt_pH:.1%} / {r.mkt_pD:.1%} / {r.mkt_pA:.1%}")
-    if r.value_pick:
-        print(f"價值投注：{r.value_pick} @{r.value_odds:.2f}，edge {r.value_edge:+.1%}，建議注碼 {r.value_stake:.1%} 資金（1/4 Kelly）")
-    elif a.odds or a.ou_odds:
-        print("沒有達到門檻的價值投注。")
+    print(f"🎯 最值得投注：{r.best_bet}")
+    print(f"   理由：{r.best_bet_reason}")
 
 
 def cmd_teams(a):
