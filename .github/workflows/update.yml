@@ -1,1 +1,41 @@
-a
+name: Update Football Dashboard
+
+on:
+  schedule:
+    # 每天 UTC 06:00（香港/台北時間 14:00）自動執行
+    - cron: "0 6 * * *"
+  workflow_dispatch: # 支援在 GitHub Actions 頁面手動點「Run workflow」立即更新
+
+permissions:
+  contents: write
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Refresh data & update docs/index.html
+        run: python scripts/update_dashboard.py
+
+      - name: Commit & push updated dashboard
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/index.html
+          if git diff --cached --quiet; then
+            echo "No changes to commit."
+          else
+            git commit -m "chore: auto-update fixtures & model ratings"
+            git push
+          fi
