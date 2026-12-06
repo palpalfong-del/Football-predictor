@@ -37,7 +37,7 @@ def cmd_fixtures(a):
         print(f"未來 {a.days} 天內沒有找到賽程（國際賽資料源通常不含未來賽程，可改用 predict 指令）。")
         return
     pred, _, mats = p.predict(fx)
-    pred = add_market_and_value(pred, edge_min=a.edge, max_odds=a.max_odds)
+    pred = add_market_and_value(pred, edge_min=a.edge, max_odds=a.max_odds, market_weight=a.market_weight)
     table = fixtures_table(pred, mats)
     if a.value_only:
         table = table[table["價值投注"] != ""]
@@ -59,7 +59,7 @@ def cmd_predict(a):
         row[["odds_o25", "odds_u25"]] = a.ou_odds
         row[["mkt_o25", "mkt_u25"]] = a.ou_odds
     pred, models, mats = p.predict(row)
-    pred = add_market_and_value(pred, edge_min=a.edge, max_odds=a.max_odds)
+    pred = add_market_and_value(pred, edge_min=a.edge, max_odds=a.max_odds, market_weight=a.market_weight)
     r = pred.iloc[0]
     print(f"\n{LEAGUES[code].name}：{r.home} vs {r.away}" + ("（中立場）" if a.neutral else ""))
     print(model_breakdown(pred).drop(columns="對戰").to_markdown(index=False))
@@ -98,7 +98,8 @@ def main(argv=None):
             p.add_argument("-l", "--leagues", nargs="+", default=["all"], help=f"賽事代碼（{codes}）")
         p.add_argument("--refresh", action="store_true", help="強制重新下載最新資料")
         p.add_argument("--edge", type=float, default=0.05, help="價值投注最低 edge（預設 0.05）")
-        p.add_argument("--max-odds", type=float, default=7.0, help="不考慮高於此賠率的冷門（預設 7）")
+        p.add_argument("--max-odds", type=float, default=3.5, help="不考慮高於此賠率的冷門（預設 3.5）")
+        p.add_argument("--market-weight", type=float, default=0.0, help="市場共識混合比例 0~0.9（預設 0）")
 
     p = sub.add_parser("download", help="下載 / 更新資料")
     p.add_argument("-l", "--leagues", nargs="+", default=["all"])

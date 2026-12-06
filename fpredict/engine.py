@@ -114,20 +114,38 @@ def predict_block(feats_train_pool: pd.DataFrame, league_hist: pd.DataFrame, tar
 
 # ---------------------------------------------------------------- 實際預測輸出
 def add_market_and_value(pred: pd.DataFrame, model: str = "ensemble", edge_min: float = 0.05,
-                         max_odds: float = 7.0, kelly_mult: float = 0.25) -> pd.DataFrame:
-    """加入市場隱含機率、各盤口 edge、建議注碼（分數 Kelly），並闡明最值得投注項目。"""
+                         max_odds: float = 3.5, kelly_mult: float = 0.25,
+                         market_weight: float = 0.0, consensus_min: int = 2) -> pd.DataFrame:
+    """加入市場隱含機率、各盤口 edge、建議注碼（分數 Kelly），並以白話闡明最值得投注項目。
+
+    - market_weight: 0.0 為純模型；0.0~1.0 代表將模型機率與市場去水機率混合（納入傷停/資金共識）。
+    - max_odds: 預設 3.5，過濾高賠冷門以降低波動與虧損風險。
+    - consensus_min: 至少幾個子模型（elo/dc/xgb）同時看好該盤口（edge > 0）才推薦。
+    """
     pred = pred.copy()
     mk = devig(pred.mkt_h, pred.mkt_d, pred.mkt_a)
     pred["mkt_pH"], pred["mkt_pD"], pred["mkt_pA"] = mk[:, 0], mk[:, 1], mk[:, 2]
     ou = devig(pred.mkt_o25, pred.mkt_u25)
     pred["mkt_pO25"] = ou[:, 0]
 
+    has_sub = all(f"{sub}_pH" in pred.columns for sub in ("elo", "dc", "xgb"))
+
+    def _blend(p_mod: pd.Series, p_mkt: pd.Series | None) -> pd.Series:
+        if market_weight <= 0 or p_mkt is None:
+            return p_mod
+        return np.where(p_mkt.notna(), (1.0 - market_weight) * p_mod + market_weight * p_mkt, p_mod)
+
     candidates = {
-        "主勝": (pred[f"{model}_pH"], pred.odds_h, pred.get("mkt_pH")),
-        "和局": (pred[f"{model}_pD"], pred.odds_d, pred.get("mkt_pD")),
-        "客勝": (pred[f"{model}_pA"], pred.odds_a, pred.get("mkt_pA")),
-        "大2.5": (pred[f"{model}_pO25"], pred.odds_o25, pred.get("mkt_pO25")),
-        "小2.5": (1 - pred[f"{model}_pO25"], pred.odds_u25, 1 - pred["mkt_pO25"] if "mkt_pO25" in pred else None),
+        "主勝": (pd.Series(_blend(pred[f"{model}_pH"], pred["mkt_pH"]), index=pred.index), pred.odds_h, pred["mkt_pH"],
+               ("elo_pH", "dc_pH", "xgb_pH")),
+        "和局": (pd.Series(_blend(pred[f"{model}_pD"], pred["mkt_pD"]), index=pred.index), pred.odds_d, pred["mkt_pD"],
+               ("elo_pD", "dc_pD", "xgb_pD")),
+        "客勝": (pd.Series(_blend(pred[f"{model}_pA"], pred["mkt_pA"]), index=pred.index), pred.odds_a, pred["mkt_pA"],
+               ("elo_pA", "dc_pA", "xgb_pA")),
+        "大2.5": (pd.Series(_blend(pred[f"{model}_pO25"], pred["mkt_pO25"]), index=pred.index), pred.odds_o25, pred["mkt_pO25"],
+                ("elo_pO25", "dc_pO25", "xgb_pO25")),
+        "小2.5": (pd.Series(_blend(1 - pred[f"{model}_pO25"], 1 - pred["mkt_pO25"]), index=pred.index), pred.odds_u25,
+                1 - pred["mkt_pO25"], ("elo_pO25", "dc_pO25", "xgb_pO25")),
     }
     picks, edges, stakes, odds_used = [], [], [], []
     best_bets, best_reasons = [], []
@@ -136,7 +154,7 @@ def add_market_and_value(pred: pd.DataFrame, model: str = "ensemble", edge_min: 
         row = pred.iloc[i]
         scored = []
         all_with_odds = []
-        for name, (p, o, mp) in candidates.items():
+        for name, (p, o, mp, sub_cols) in candidates.items():
             pi = float(p.iloc[i])
             oi = float(o.iloc[i]) if pd.notna(o.iloc[i]) else np.nan
             mpi = float(mp.iloc[i]) if mp is not None and pd.notna(mp.iloc[i]) else np.nan
@@ -144,24 +162,27 @@ def add_market_and_value(pred: pd.DataFrame, model: str = "ensemble", edge_min: 
                 continue
             e = float(edge(pi, oi))
             k = float(kelly_fraction(pi, oi)) * kelly_mult
-            all_with_odds.append((name, e, k, oi, pi, mpi))
-            if e >= edge_min:
-                # 優先考慮風險調整後注碼（1/4 Kelly）較高者，避免高賠冷門單純因賠率大而排第一
-                scored.append((name, e, k, oi, pi, mpi))
+            agree = 3
+            if has_sub:
+                sub_ps = [1.0 - float(row[c]) if name == "小2.5" else float(row[c]) for c in sub_cols]
+                agree = sum(sp * oi > 1.0 for sp in sub_ps)
+            all_with_odds.append((name, e, k, oi, pi, mpi, agree))
+            if e >= edge_min and (not has_sub or agree >= consensus_min):
+                scored.append((name, e, k, oi, pi, mpi, agree))
 
         if scored:
             scored.sort(key=lambda x: (x[2], x[1]), reverse=True)
             top = scored[0]
             picks.append(top[0]); edges.append(top[1]); stakes.append(top[2]); odds_used.append(top[3])
             best_bets.append(f"{top[0]} @{top[3]:.2f}")
-            mkt_txt = f" vs 市場 {top[5]:.1%}" if not np.isnan(top[5]) else ""
-            warn = "（高賠冷門，波動較大）" if top[3] >= 4.0 else ""
+            mkt_txt = f"（莊家市場估 {top[5]:.1%}）" if not np.isnan(top[5]) else ""
+            cons_txt = f"｜3 個模型有 {top[6]} 個一致看好" if has_sub else ""
             best_reasons.append(
-                f"模型機率 {top[4]:.1%}{mkt_txt}，Edge {top[1]:+.1%}、1/4 Kelly 建議注碼 {top[2]:.1%}{warn}"
+                f"模型預估機率 {top[4]:.1%}{mkt_txt}，賠率開得比公平價划算，長期預期報酬 {top[1]:+.1%}，"
+                f"建議投入總資金 {top[2]:.1%}{cons_txt}"
             )
         else:
             picks.append(""); edges.append(np.nan); stakes.append(np.nan); odds_used.append(np.nan)
-            # 沒有達標價值投注時，找信心最高的方向並說明進場賠率門檻
             dir_cands = [
                 ("主勝", float(row[f"{model}_pH"])),
                 ("和局", float(row[f"{model}_pD"])),
@@ -173,16 +194,16 @@ def add_market_and_value(pred: pd.DataFrame, model: str = "ensemble", edge_min: 
             min_good_odds = (1.0 + edge_min) / max(top_p, 1e-6)
             if all_with_odds:
                 max_e_item = max(all_with_odds, key=lambda x: x[1])
-                best_bets.append("暫無價值投注")
+                best_bets.append("建議觀望（無足夠價值）")
                 best_reasons.append(
-                    f"現有賠率最高 Edge 僅 {max_e_item[1]:+.1%}（{max_e_item[0]} @{max_e_item[3]:.2f}），未達 {edge_min:.0%} 門檻；"
-                    f"純方向最看好【{top_dir}】（{top_p:.1%}，需賠率 ≥ {min_good_odds:.2f} 才具價值）"
+                    f"賠率 ≤ {max_odds:.1f} 且符合模型共識的盤口中，最高期望報酬僅 {max_e_item[1]:+.1%}（{max_e_item[0]} @{max_e_item[3]:.2f}），"
+                    f"未達 {edge_min:.0%} 門檻；純論發生機率最看好【{top_dir}】（{top_p:.1%}，需賠率 ≥ {min_good_odds:.2f} 才划算）"
                 )
             else:
                 best_bets.append(f"方向首選：{top_dir}")
                 best_reasons.append(
-                    f"未提供賠率；模型信心最高為【{top_dir}】（機率 {top_p:.1%}，公平賠率 {1/top_p:.2f}），"
-                    f"若莊家開盤 ≥ {min_good_odds:.2f} 即達 {edge_min:.0%} 價值門檻"
+                    f"未提供符合條件的賠率；模型認為最可能出現【{top_dir}】（機率 {top_p:.1%}，公平賠率 {1/top_p:.2f}），"
+                    f"若莊家開盤 ≥ {min_good_odds:.2f} 才具進場價值"
                 )
 
     pred["value_pick"], pred["value_edge"], pred["value_stake"], pred["value_odds"] = picks, edges, stakes, odds_used
