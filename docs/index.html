@@ -257,6 +257,8 @@
         </details>
       </div>
 
+      <div id="fx-daily-conf" class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-3"></div>
+
       <div id="fx-top-picks" class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-2.5"></div>
 
       <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl overflow-hidden">
@@ -695,6 +697,83 @@
           if (onlyVal && !best) return false;
           return true;
         });
+
+      // Daily Top 5 Highest Confidence Matches + Most Confident Option per Matchday
+      const dailyBox = document.getElementById("fx-daily-conf");
+      const allDays = [...new Set(DATA.fixtures.filter(f => lg === "ALL" || f.league === lg).map(f => f.date))].sort();
+      if (!window._fxDay || !allDays.includes(window._fxDay)) {
+        window._fxDay = allDays[0] || "";
+      }
+      const dayFixtures = DATA.fixtures
+        .filter(f => (lg === "ALL" || f.league === lg) && f.date === window._fxDay)
+        .map(f => {
+          const opts = [
+            { name: "主勝", p: f.pH, o: f.oddsH, subs: [f.models.elo[0], f.models.dc[0], f.models.xgb[0]] },
+            { name: "和局", p: f.pD, o: f.oddsD, subs: [f.models.elo[1], f.models.dc[1], f.models.xgb[1]] },
+            { name: "客勝", p: f.pA, o: f.oddsA, subs: [f.models.elo[2], f.models.dc[2], f.models.xgb[2]] },
+            { name: "大2.5", p: f.pO25, o: f.oddsO25, subs: null },
+            { name: "小2.5", p: 1 - f.pO25, o: f.oddsU25, subs: null },
+          ].sort((a, b) => b.p - a.p);
+          const topOpt = opts[0];
+          let agree = 3;
+          if (topOpt.subs) {
+            agree = [0, 1, 2].filter(mi => {
+              const arr = [f.models.elo[mi], f.models.dc[mi], f.models.xgb[mi]];
+              return true;
+            }).length;
+            const modTop = (m) => {
+              const idx = m.indexOf(Math.max(...m));
+              return ["主勝", "和局", "客勝"][idx];
+            };
+            agree = [f.models.elo, f.models.dc, f.models.xgb].filter(m => modTop(m) === topOpt.name).length;
+          }
+          const edgeVal = topOpt.o ? (topOpt.p * topOpt.o - 1) : null;
+          return { f, topOpt, agree, edgeVal };
+        })
+        .sort((a, b) => (b.topOpt.p - a.topOpt.p) || (b.agree - a.agree))
+        .slice(0, 5);
+
+      dailyBox.innerHTML = `
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 class="text-xs font-semibold uppercase tracking-wider text-[var(--muted-foreground)]">🔥 每個賽日最有信心頭 5 場賽事（附該場最有信心項目）</h3>
+            <p class="text-xs text-[var(--muted-foreground)] mt-0.5">純依模型預測機率與三模型共識排序（不管賠率高低，看哪幾場最穩）</p>
+          </div>
+          <div class="flex flex-wrap gap-1.5" id="fx-day-pills">
+            ${allDays.map(d => `
+              <button data-day="${d}" class="px-2.5 py-1 rounded-lg border text-xs font-mono cursor-pointer ${d === window._fxDay ? "border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold" : "border-[var(--border)] bg-[var(--background)] text-[var(--foreground)]"}">
+                ${d.slice(5)}
+              </button>
+            `).join("")}
+          </div>
+        </div>
+        ${dayFixtures.length ? `
+          <div class="grid grid-cols-1 sm:grid-cols-5 gap-2">
+            ${dayFixtures.map(({ f, topOpt, agree, edgeVal }, i) => `
+              <div class="p-2.5 rounded-lg border ${i === 0 ? "border-[var(--primary)]" : "border-[var(--border)]"} bg-[var(--background)] text-xs space-y-1">
+                <div class="flex items-center justify-between text-[var(--muted-foreground)] font-mono">
+                  <span>#${i + 1} · ${f.league}</span>
+                  <span>共識 ${agree}/3</span>
+                </div>
+                <div class="font-semibold leading-snug">${tName(f.home)}<br/><span class="text-[var(--muted-foreground)] font-normal">vs</span> ${tName(f.away)}</div>
+                <div class="pt-1 border-t border-[var(--border)] font-mono">
+                  <span class="px-1.5 py-0.5 rounded bg-[var(--card)] border border-[var(--border)] font-bold">${topOpt.name}</span>
+                  <strong class="ml-1">${pct(topOpt.p)}</strong>
+                </div>
+                <div class="text-[var(--muted-foreground)] font-mono">
+                  ${topOpt.o ? `賠率 @${topOpt.o.toFixed(2)}` : "無賠率"}${edgeVal != null && edgeVal >= 0.05 ? ` · ✨Edge +${(edgeVal * 100).toFixed(0)}%` : ""}
+                </div>
+              </div>
+            `).join("")}
+          </div>
+        ` : `<div class="text-xs text-[var(--muted-foreground)]">該賽日無符合聯賽的賽事</div>`}
+      `;
+      dailyBox.querySelectorAll("button[data-day]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          window._fxDay = btn.dataset.day;
+          renderFixtures();
+        });
+      });
 
       const topBox = document.getElementById("fx-top-picks");
       const topPicks = rows.filter(r => r.best).sort((a, b) => b.best.stake - a.best.stake).slice(0, 3);
