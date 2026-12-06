@@ -211,5 +211,53 @@ def add_market_and_value(pred: pd.DataFrame, model: str = "ensemble", edge_min: 
     return pred
 
 
+def daily_top_confidence(pred: pd.DataFrame, model: str = "ensemble", top_n: int = 5) -> pd.DataFrame:
+    """依比賽日找出模型最有信心的頭 top_n 場賽事，並標明該場最有信心的投注項目。"""
+    if pred.empty:
+        return pd.DataFrame()
+    has_sub = all(f"{sub}_pH" in pred.columns for sub in ("elo", "dc", "xgb"))
+    rows = []
+    for _, r in pred.iterrows():
+        cands = [
+            ("主勝", float(r[f"{model}_pH"]), r.get("odds_h"), ("elo_pH", "dc_pH", "xgb_pH")),
+            ("和局", float(r[f"{model}_pD"]), r.get("odds_d"), ("elo_pD", "dc_pD", "xgb_pD")),
+            ("客勝", float(r[f"{model}_pA"]), r.get("odds_a"), ("elo_pA", "dc_pA", "xgb_pA")),
+            ("大2.5", float(r[f"{model}_pO25"]), r.get("odds_o25"), ("elo_pO25", "dc_pO25", "xgb_pO25")),
+            ("小2.5", float(1.0 - r[f"{model}_pO25"]), r.get("odds_u25"), ("elo_pO25", "dc_pO25", "xgb_pO25")),
+        ]
+        best_opt, best_p, best_o, sub_cols = max(cands, key=lambda x: x[1])
+        agree = 3
+        if has_sub:
+            if best_opt in ("主勝", "和局", "客勝"):
+                # 該子模型是否也把此選項列為最高機率
+                agree = sum(
+                    max(("主勝", float(r[f"{s}_pH"])), ("和局", float(r[f"{s}_pD"])), ("客勝", float(r[f"{s}_pA"])),
+                        key=lambda z: z[1])[0] == best_opt
+                    for s in ("elo", "dc", "xgb")
+                )
+            else:
+                agree = sum(
+                    ((1.0 - float(r[c]) > 0.5) if best_opt == "小2.5" else (float(r[c]) > 0.5))
+                    for c in sub_cols
+                )
+        oi = float(best_o) if pd.notna(best_o) else np.nan
+        rows.append({
+            "date": r["date"],
+            "league": r["league"],
+            "home": r["home"],
+            "away": r["away"],
+            "conf_pick": best_opt,
+            "conf_prob": best_p,
+            "conf_agree": agree,
+            "conf_odds": oi,
+            "conf_edge": (best_p * oi - 1.0) if not np.isnan(oi) else np.nan,
+        })
+    out = pd.DataFrame(rows)
+    out["_day"] = pd.to_datetime(out["date"]).dt.strftime("%Y-%m-%d")
+    out = out.sort_values(["_day", "conf_prob", "conf_agree"], ascending=[True, False, False])
+    out = out.groupby("_day", sort=False).head(top_n).drop(columns="_day").reset_index(drop=True)
+    return out
+
+
 def format_top_scores(m: np.ndarray, k: int = 3) -> str:
     return "  ".join(f"{s} ({p:.0%})" for s, p in top_scores(m, k))

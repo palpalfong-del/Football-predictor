@@ -29,7 +29,7 @@ def cmd_backtest(a):
 
 
 def cmd_fixtures(a):
-    from .engine import add_market_and_value
+    from .engine import add_market_and_value, daily_top_confidence
     from .predict import Predictor, fixtures_table, save_fixtures
     p = Predictor(resolve_leagues(a.leagues), a.refresh)
     fx = p.upcoming(a.days)
@@ -38,6 +38,20 @@ def cmd_fixtures(a):
         return
     pred, _, mats = p.predict(fx)
     pred = add_market_and_value(pred, edge_min=a.edge, max_odds=a.max_odds, market_weight=a.market_weight)
+    top5 = daily_top_confidence(pred, top_n=5)
+    if not top5.empty:
+        t5 = pd.DataFrame({
+            "日期": pd.to_datetime(top5.date).dt.strftime("%m-%d"),
+            "賽事": top5.league,
+            "對戰": top5.home + " vs " + top5.away,
+            "最有信心項目": top5.conf_pick,
+            "模型信心": top5.conf_prob.map(lambda v: f"{v:.1%}"),
+            "模型共識": top5.conf_agree.map(lambda v: f"{v}/3"),
+            "賠率": top5.conf_odds.map(lambda v: "—" if pd.isna(v) else f"@{v:.2f}"),
+        })
+        print("\n🔥 每個賽日最有信心頭 5 場賽事：")
+        print(t5.to_markdown(index=False))
+        print()
     table = fixtures_table(pred, mats)
     if a.value_only:
         table = table[table["價值投注"] != ""]
