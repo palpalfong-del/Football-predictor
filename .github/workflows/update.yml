@@ -3,7 +3,7 @@ name: Update Football Dashboard
 on:
   schedule:
     # 每天 UTC 06:00（香港/台北時間 14:00）自動執行
-    - cron: "0 6 * * *"
+    - cron: "23 5,13 * * *"
   workflow_dispatch: # 支援在 GitHub Actions 頁面手動點「Run workflow」立即更新
 
 permissions:
