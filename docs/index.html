@@ -36,10 +36,14 @@
         --chart-2: #059669;
       }
     }
-    .tab-btn[aria-selected="true"] {
+    .nav-btn[aria-selected="true"] {
       background-color: var(--primary);
       color: var(--primary-foreground);
       border-color: var(--primary);
+    }
+    .mobile-tab[aria-selected="true"] {
+      color: var(--primary);
+      font-weight: 700;
     }
     .heatmap-cell {
       transition: transform 0.12s ease;
@@ -48,35 +52,66 @@
       transform: scale(1.04);
       z-index: 10;
     }
+    .pb-safe {
+      padding-bottom: calc(0.5rem + env(safe-area-inset-bottom));
+    }
   </style>
 </head>
 <body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-0">
-  <div class="max-w-6xl mx-auto px-3 sm:px-6 py-4 sm:py-6 space-y-5">
-    <!-- Header -->
-    <header class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-4 border-b border-[var(--border)]">
+  <div class="md:flex min-h-0 max-w-7xl mx-auto">
+    <!-- iPad / Desktop Left Sidebar -->
+    <aside class="hidden md:flex md:flex-col md:w-56 lg:w-64 shrink-0 border-r border-[var(--border)] bg-[var(--card)] p-4 space-y-5">
       <div>
-        <h1 class="text-lg sm:text-xl font-bold tracking-tight flex items-center gap-2">
+        <h1 class="text-base lg:text-lg font-bold tracking-tight flex items-center gap-2">
           <span>⚽</span>
-          <span>足球賽果預測系統 <span class="text-[var(--muted-foreground)] font-normal text-sm">fpredict</span></span>
+          <span>fpredict <span class="text-[var(--muted-foreground)] font-normal text-xs">預測系統</span></span>
         </h1>
-        <p class="text-xs text-[var(--muted-foreground)] mt-1">
-          套用實測擬合的 Elo + Poisson、Dixon-Coles（時間衰減 + ρ 低比分修正）與 XGBoost 集成模型<span id="hdr-updated" class="ml-2 font-mono"></span>
+        <p class="text-xs text-[var(--muted-foreground)] mt-1 leading-relaxed">
+          Elo + Dixon-Coles + XGBoost
         </p>
+        <div id="hdr-updated" class="text-xs font-mono text-[var(--muted-foreground)] mt-1"></div>
       </div>
-      <nav class="flex items-center gap-2 overflow-x-auto whitespace-nowrap pb-1 sm:pb-0" role="tablist">
-        <button class="tab-btn text-xs font-medium px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)] cursor-pointer"
-                data-tab="simulator" aria-selected="true">對戰模擬器</button>
-        <button class="tab-btn text-xs font-medium px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)] cursor-pointer"
-                data-tab="fixtures" aria-selected="false">未來賽程 &amp; 價值投注</button>
-        <button class="tab-btn text-xs font-medium px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)] cursor-pointer"
-                data-tab="results" aria-selected="false">最近 3 日賽果</button>
-        <button class="tab-btn text-xs font-medium px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)] cursor-pointer"
-                data-tab="backtest" aria-selected="false">實力排名 &amp; 回測</button>
-      </nav>
-    </header>
 
-    <!-- TAB 1: Matchup Simulator -->
-    <section id="tab-simulator" class="space-y-4">
+      <nav class="flex flex-col gap-1.5" role="tablist">
+        <button class="nav-btn flex items-center justify-between text-xs font-medium px-3 py-2.5 rounded-xl border border-transparent hover:border-[var(--border)] text-left cursor-pointer"
+                data-tab="simulator" aria-selected="true">
+          <span>🎯 對戰模擬器</span>
+        </button>
+        <button class="nav-btn flex items-center justify-between text-xs font-medium px-3 py-2.5 rounded-xl border border-transparent hover:border-[var(--border)] text-left cursor-pointer"
+                data-tab="fixtures" aria-selected="false">
+          <span>📅 未來賽程 &amp; 價值</span>
+          <span id="badge-fx" class="font-mono px-1.5 py-0.5 rounded bg-[var(--background)] border border-[var(--border)]"></span>
+        </button>
+        <button class="nav-btn flex items-center justify-between text-xs font-medium px-3 py-2.5 rounded-xl border border-transparent hover:border-[var(--border)] text-left cursor-pointer"
+                data-tab="results" aria-selected="false">
+          <span>🏁 最近 3 日賽果</span>
+          <span id="badge-res" class="font-mono px-1.5 py-0.5 rounded bg-[var(--background)] border border-[var(--border)]"></span>
+        </button>
+        <button class="nav-btn flex items-center justify-between text-xs font-medium px-3 py-2.5 rounded-xl border border-transparent hover:border-[var(--border)] text-left cursor-pointer"
+                data-tab="backtest" aria-selected="false">
+          <span>📊 實力排名 &amp; 回測</span>
+        </button>
+      </nav>
+
+      <div class="mt-auto pt-4 border-t border-[var(--border)] text-xs text-[var(--muted-foreground)] space-y-1.5">
+        <div class="font-semibold text-[var(--foreground)]">iPad 雙欄工作區</div>
+        <p>左側快速切換頁面，右側同步顯示機率、熱圖與價值分析。</p>
+      </div>
+    </aside>
+
+    <!-- Main Workspace -->
+    <div class="flex-1 min-w-0 px-3 sm:px-5 md:px-6 py-3 md:py-5 pb-20 md:pb-6 space-y-4">
+      <!-- iPhone Compact Top Bar -->
+      <header class="flex md:hidden items-center justify-between pb-2.5 border-b border-[var(--border)]">
+        <div class="flex items-center gap-2">
+          <span class="text-base">⚽</span>
+          <span class="text-sm font-bold">fpredict 足球預測</span>
+        </div>
+        <span id="hdr-updated-mobile" class="text-xs font-mono text-[var(--muted-foreground)]"></span>
+      </header>
+
+      <!-- TAB 1: Matchup Simulator -->
+      <section id="tab-simulator" class="space-y-4">
       <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-4">
         <div class="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
           <div class="sm:col-span-3">
@@ -263,7 +298,11 @@
 
       <div id="fx-top-picks" class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-2.5"></div>
 
-      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl overflow-hidden">
+      <!-- iPhone Card View (<768px) -->
+      <div id="fx-cards" class="md:hidden space-y-2.5"></div>
+
+      <!-- iPad / Desktop Table View (>=768px) -->
+      <div class="hidden md:block bg-[var(--card)] border border-[var(--border)] rounded-xl overflow-hidden">
         <div class="overflow-x-auto">
           <table class="w-full text-xs text-left border-collapse">
             <thead>
@@ -359,7 +398,11 @@
         <div id="res-summary" class="font-mono text-[var(--muted-foreground)]"></div>
       </div>
 
-      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl overflow-hidden">
+      <!-- iPhone Card View (<768px) -->
+      <div id="res-cards" class="md:hidden space-y-2"></div>
+
+      <!-- iPad / Desktop Table View (>=768px) -->
+      <div class="hidden md:block bg-[var(--card)] border border-[var(--border)] rounded-xl overflow-hidden">
         <div class="overflow-x-auto">
           <table class="w-full text-xs text-left border-collapse">
             <thead>
@@ -379,7 +422,28 @@
         </div>
       </div>
     </section>
+    </div>
   </div>
+
+  <!-- iPhone Sticky Bottom Tab Bar (<768px) -->
+  <nav class="md:hidden fixed bottom-0 inset-x-0 z-40 bg-[var(--card)] border-t border-[var(--border)] px-2 pt-1.5 pb-safe grid grid-cols-4 gap-1" role="tablist">
+    <button class="mobile-tab flex flex-col items-center py-1 text-xs text-[var(--muted-foreground)] cursor-pointer" data-tab="simulator" aria-selected="true">
+      <span class="text-base leading-none">🎯</span>
+      <span class="mt-1">模擬</span>
+    </button>
+    <button class="mobile-tab flex flex-col items-center py-1 text-xs text-[var(--muted-foreground)] cursor-pointer" data-tab="fixtures" aria-selected="false">
+      <span class="text-base leading-none">📅</span>
+      <span class="mt-1">賽程</span>
+    </button>
+    <button class="mobile-tab flex flex-col items-center py-1 text-xs text-[var(--muted-foreground)] cursor-pointer" data-tab="results" aria-selected="false">
+      <span class="text-base leading-none">🏁</span>
+      <span class="mt-1">賽果</span>
+    </button>
+    <button class="mobile-tab flex flex-col items-center py-1 text-xs text-[var(--muted-foreground)] cursor-pointer" data-tab="backtest" aria-selected="false">
+      <span class="text-base leading-none">📊</span>
+      <span class="mt-1">回測</span>
+    </button>
+  </nav>
 
   <script>
     const DATA = {"updated_at": "2026-12-08 04:41 UTC", "leagues": {"E0": {"name": "英超 Premier League", "kind": "main", "dc": {"mu0": 0.2287, "home_adv": 0.19146, "rho": -0.08446}, "elo_reg": {"h_int": 0.39334, "h_coef": [0.19771, 0.0], "a_int": 0.1948, "a_coef": [-0.20135, 0.0]}, "teams": {"Arsenal": {"att": 0.2952, "def": -0.5907, "elo": 1672.3}, "Aston Villa": {"att": 0.1558, "def": -0.0232, "elo": 1519.4}, "Bournemouth": {"att": 0.0903, "def": -0.0847, "elo": 1558.1}, "Brentford": {"att": 0.1965, "def": -0.1254, "elo": 1544.3}, "Brighton": {"att": 0.1602, "def": -0.2037, "elo": 1547.7}, "Chelsea": {"att": 0.2192, "def": -0.0028, "elo": 1473.9}, "Coventry": {"att": -0.122, "def": 0.2751, "elo": 1373.3}, "Crystal Palace": {"att": -0.0527, "def": 0.1224, "elo": 1370.7}, "Everton": {"att": -0.1425, "def": -0.1231, "elo": 1461.5}, "Fulham": {"att": -0.0802, "def": -0.0893, "elo": 1455.4}, "Hull": {"att": -0.0145, "def": -0.3158, "elo": 1474.1}, "Ipswich": {"att": -0.1698, "def": 0.3459, "elo": 1327.1}, "Leeds": {"att": -0.0145, "def": -0.1561, "elo": 1501.5}, "Liverpool": {"att": 0.2968, "def": -0.1667, "elo": 1583.4}, "Man City": {"att": 0.3874, "def": -0.3363, "elo": 1637.3}, "Man United": {"att": 0.1136, "def": 0.0486, "elo": 1459.3}, "Newcastle": {"att": 0.142, "def": -0.0319, "elo": 1489.6}, "Nott'm Forest": {"att": -0.0615, "def": -0.1015, "elo": 1462.6}, "Sunderland": {"att": -0.284, "def": -0.1162, "elo": 1404.3}, "Tottenham": {"att": 0.011, "def": -0.0103, "elo": 1456.1}}}, "SP1": {"name": "西甲 La Liga", "kind": "main", "dc": {"mu0": 0.13466, "home_adv": 0.2532, "rho": -0.0353}, "elo_reg": {"h_int": 0.36206, "h_coef": [0.20935, 0.0], "a_int": 0.09123, "a_coef": [-0.19897, 0.0]}, "teams": {"Alaves": {"att": -0.0411, "def": -0.0474, "elo": 1465.6}, "Ath Bilbao": {"att": 0.0437, "def": -0.1575, "elo": 1474.1}, "Ath Madrid": {"att": 0.3852, "def": -0.2471, "elo": 1626.5}, "Barcelona": {"att": 0.7963, "def": -0.2963, "elo": 1769.0}, "Betis": {"att": 0.238, "def": -0.0761, "elo": 1553.0}, "Celta": {"att": 0.0098, "def": -0.0942, "elo": 1450.4}, "Elche": {"att": -0.0141, "def": 0.0718, "elo": 1419.9}, "Espanol": {"att": -0.1291, "def": -0.0772, "elo": 1430.9}, "Getafe": {"att": -0.4468, "def": -0.1879, "elo": 1421.3}, "La Coruna": {"att": -0.0784, "def": 0.065, "elo": 1436.3}, "Levante": {"att": -0.0025, "def": 0.1335, "elo": 1417.6}, "Malaga": {"att": -0.3488, "def": 0.4418, "elo": 1360.2}, "Osasuna": {"att": -0.0892, "def": 0.0017, "elo": 1413.8}, "Real Madrid": {"att": 0.5134, "def": -0.4444, "elo": 1696.1}, "Santander": {"att": 0.1764, "def": 0.4809, "elo": 1429.8}, "Sevilla": {"att": 0.0976, "def": 0.0525, "elo": 1462.5}, "Sociedad": {"att": 0.1356, "def": 0.1089, "elo": 1452.1}, "Valencia": {"att": -0.1115, "def": -0.057, "elo": 1447.0}, "Vallecano": {"att": -0.1313, "def": -0.1151, "elo": 1465.9}, "Villarreal": {"att": 0.3513, "def": -0.0837, "elo": 1546.2}}}, "D1": {"name": "德甲 Bundesliga", "kind": "main", "dc": {"mu0": 0.28867, "home_adv": 0.24595, "rho": -0.06469}, "elo_reg": {"h_int": 0.50298, "h_coef": [0.20042, 0.0], "a_int": 0.27495, "a_coef": [-0.19228, 0.0]}, "teams": {"Augsburg": {"att": 0.0278, "def": 0.0233, "elo": 1480.5}, "Bayern Munich": {"att": 0.6911, "def": -0.3846, "elo": 1730.3}, "Dortmund": {"att": 0.2571, "def": -0.414, "elo": 1638.1}, "Ein Frankfurt": {"att": 0.1513, "def": 0.0456, "elo": 1487.3}, "Elversberg": {"att": 0.2138, "def": 0.253, "elo": 1382.7}, "FC Koln": {"att": -0.1229, "def": 0.0108, "elo": 1409.3}, "Freiburg": {"att": 0.0449, "def": -0.0983, "elo": 1532.2}, "Hamburg": {"att": -0.2252, "def": 0.0304, "elo": 1420.9}, "Hoffenheim": {"att": 0.1046, "def": 0.0899, "elo": 1459.6}, "Leverkusen": {"att": 0.3595, "def": -0.1955, "elo": 1586.1}, "M'gladbach": {"att": -0.0498, "def": 0.1118, "elo": 1385.4}, "Mainz": {"att": 0.037, "def": -0.036, "elo": 1446.4}, "Paderborn": {"att": -0.0607, "def": -0.1605, "elo": 1442.0}, "RB Leipzig": {"att": 0.3376, "def": -0.1246, "elo": 1587.4}, "Schalke 04": {"att": -0.7455, "def": 0.0343, "elo": 1383.3}, "Stuttgart": {"att": 0.2579, "def": -0.076, "elo": 1551.3}, "Union Berlin": {"att": -0.2797, "def": 0.0787, "elo": 1378.1}, "Werder Bremen": {"att": -0.0143, "def": 0.017, "elo": 1463.2}}}, "I1": {"name": "意甲 Serie A", "kind": "main", "dc": {"mu0": 0.1494, "home_adv": 0.14114, "rho": 0.00766}, "elo_reg": {"h_int": 0.35121, "h_coef": [0.19099, 0.0], "a_int": 0.17512, "a_coef": [-0.20245, 0.0]}, "teams": {"Atalanta": {"att": 0.3042, "def": -0.0822, "elo": 1506.4}, "Bologna": {"att": 0.0926, "def": -0.1519, "elo": 1500.2}, "Cagliari": {"att": -0.1802, "def": 0.0617, "elo": 1400.9}, "Como": {"att": 0.2535, "def": -0.3584, "elo": 1615.4}, "Fiorentina": {"att": 0.0945, "def": 0.0513, "elo": 1412.2}, "Frosinone": {"att": 0.4414, "def": 0.2624, "elo": 1472.6}, "Genoa": {"att": -0.1115, "def": -0.0153, "elo": 1431.0}, "Inter": {"att": 0.6551, "def": -0.2209, "elo": 1696.4}, "Juventus": {"att": 0.231, "def": -0.3092, "elo": 1548.2}, "Lazio": {"att": 0.2022, "def": -0.2057, "elo": 1596.0}, "Lecce": {"att": -0.3716, "def": 0.0894, "elo": 1354.5}, "Milan": {"att": 0.298, "def": -0.2233, "elo": 1599.7}, "Monza": {"att": -0.0259, "def": 0.2778, "elo": 1338.8}, "Napoli": {"att": 0.1713, "def": -0.3341, "elo": 1564.8}, "Parma": {"att": -0.3467, "def": 0.0346, "elo": 1369.2}, "Roma": {"att": 0.4224, "def": -0.3586, "elo": 1661.1}, "Sassuolo": {"att": -0.001, "def": 0.2347, "elo": 1373.3}, "Torino": {"att": -0.0582, "def": 0.0652, "elo": 1414.0}, "Udinese": {"att": -0.0981, "def": 0.1162, "elo": 1393.2}, "Venezia": {"att": -0.4055, "def": 0.1511, "elo": 1329.4}}}, "F1": {"name": "法甲 Ligue 1", "kind": "main", "dc": {"mu0": 0.20113, "home_adv": 0.18511, "rho": -0.03259}, "elo_reg": {"h_int": 0.37267, "h_coef": [0.20356, 0.0], "a_int": 0.15026, "a_coef": [-0.20927, 0.0]}, "teams": {"Angers": {"att": -0.3684, "def": 0.1571, "elo": 1336.3}, "Auxerre": {"att": -0.118, "def": 0.039, "elo": 1403.9}, "Brest": {"att": 0.121, "def": -0.003, "elo": 1495.8}, "Le Havre": {"att": -0.2373, "def": 0.1259, "elo": 1323.4}, "Le Mans": {"att": 0.0273, "def": 0.0646, "elo": 1372.4}, "Lens": {"att": 0.2417, "def": -0.1873, "elo": 1555.0}, "Lille": {"att": 0.0586, "def": -0.3767, "elo": 1555.0}, "Lorient": {"att": -0.0651, "def": -0.1265, "elo": 1460.6}, "Lyon": {"att": 0.2017, "def": -0.163, "elo": 1538.7}, "Marseille": {"att": 0.3553, "def": -0.0775, "elo": 1551.4}, "Monaco": {"att": 0.2804, "def": -0.0747, "elo": 1546.2}, "Nice": {"att": 0.0726, "def": -0.0447, "elo": 1477.0}, "Paris FC": {"att": 0.1065, "def": -0.2021, "elo": 1513.3}, "Paris SG": {"att": 0.5392, "def": -0.4118, "elo": 1695.5}, "Rennes": {"att": 0.3254, "def": 0.1124, "elo": 1510.2}, "Strasbourg": {"att": 0.2042, "def": 0.0422, "elo": 1485.0}, "Toulouse": {"att": 0.041, "def": -0.0872, "elo": 1490.9}, "Troyes": {"att": -0.2933, "def": 0.2307, "elo": 1368.9}}}, "CHN": {"name": "中超 Chinese Super League", "kind": "extra", "dc": {"mu0": 0.23351, "home_adv": 0.27379, "rho": -0.04829}, "elo_reg": {"h_int": 0.46933, "h_coef": [0.2015, 0.0], "a_int": 0.20692, "a_coef": [-0.23251, 0.0]}, "teams": {"Beijing Guoan": {"att": 0.3895, "def": -0.2256, "elo": 1619.4}, "Chengdu Rongcheng": {"att": 0.2561, "def": -0.3465, "elo": 1570.1}, "Chongqing Tonglianglong": {"att": -0.3069, "def": -0.3575, "elo": 1396.7}, "Dalian Yingbo": {"att": 0.0427, "def": -0.1633, "elo": 1506.6}, "Henan Songshan Longmen": {"att": 0.0051, "def": -0.1008, "elo": 1455.7}, "Liaoning Tieren": {"att": 0.0372, "def": 0.1572, "elo": 1378.0}, "Qingdao Hainiu": {"att": -0.1741, "def": 0.1354, "elo": 1311.1}, "Qingdao West Coast": {"att": -0.1647, "def": -0.1407, "elo": 1472.0}, "Shandong Taishan": {"att": 0.3996, "def": -0.0861, "elo": 1565.4}, "Shanghai Port": {"att": 0.4568, "def": -0.2683, "elo": 1632.1}, "Shanghai Shenhua": {"att": 0.4445, "def": -0.1693, "elo": 1577.2}, "Shenzhen Xinpengcheng": {"att": -0.0826, "def": 0.0633, "elo": 1397.1}, "Tianjin Jinmen Tiger": {"att": -0.0432, "def": -0.2463, "elo": 1512.2}, "Wuhan Three Towns": {"att": -0.0132, "def": 0.0882, "elo": 1382.8}, "Yunnan Yukun": {"att": 0.3005, "def": 0.1538, "elo": 1468.4}, "Zhejiang Professional": {"att": 0.3398, "def": 0.075, "elo": 1487.1}}}, "JPN": {"name": "日職 J1 League", "kind": "extra", "dc": {"mu0": 0.14881, "home_adv": 0.1802, "rho": 0.00762}, "elo_reg": {"h_int": 0.30408, "h_coef": [0.17781, 0.0], "a_int": 0.18063, "a_coef": [-0.17487, 0.0]}, "teams": {"Avispa Fukuoka": {"att": -0.3479, "def": -0.0293, "elo": 1354.8}, "Cerezo Osaka": {"att": 0.0228, "def": 0.1978, "elo": 1433.8}, "Chiba": {"att": -0.1044, "def": 0.2351, "elo": 1368.3}, "FC Tokyo": {"att": 0.232, "def": -0.2318, "elo": 1586.7}, "Gamba Osaka": {"att": 0.0128, "def": 0.078, "elo": 1419.1}, "Kashima Antlers": {"att": 0.24, "def": -0.106, "elo": 1553.6}, "Kashiwa Reysol": {"att": 0.2436, "def": -0.1062, "elo": 1576.3}, "Kawasaki Frontale": {"att": 0.3454, "def": 0.18, "elo": 1520.5}, "Kyoto": {"att": 0.1572, "def": -0.0163, "elo": 1504.8}, "Machida": {"att": 0.2443, "def": -0.4037, "elo": 1567.0}, "Mito": {"att": -0.284, "def": 0.1696, "elo": 1362.0}, "Nagoya Grampus": {"att": -0.113, "def": 0.0162, "elo": 1420.9}, "Okayama": {"att": -0.1826, "def": -0.0357, "elo": 1425.8}, "Sanfrecce Hiroshima": {"att": 0.2747, "def": -0.3206, "elo": 1594.3}, "Shimizu S-Pulse": {"att": -0.3389, "def": 0.0863, "elo": 1365.2}, "Urawa Reds": {"att": 0.0478, "def": 0.0452, "elo": 1474.8}, "V-Varen Nagasaki": {"att": -0.1817, "def": 0.0733, "elo": 1414.4}, "Verdy": {"att": -0.4054, "def": 0.008, "elo": 1388.3}, "Vissel Kobe": {"att": 0.1432, "def": -0.2947, "elo": 1548.0}, "Yokohama F. Marinos": {"att": 0.1553, "def": -0.0568, "elo": 1527.6}}}, "INT": {"name": "國際賽 International", "kind": "international", "dc": {"mu0": 0.18664, "home_adv": 0.23564, "rho": -0.06322}, "elo_reg": {"h_int": 0.39617, "h_coef": [0.18884, -0.0697], "a_int": -0.05918, "a_coef": [-0.20362, 0.307]}, "teams": {"Algeria": {"att": 0.6051, "def": -0.4051, "elo": 1739.0}, "Argentina": {"att": 1.0621, "def": -1.0074, "elo": 2105.7}, "Australia": {"att": 0.4426, "def": -0.7052, "elo": 1792.7}, "Austria": {"att": 0.5536, "def": -0.484, "elo": 1780.6}, "Belgium": {"att": 0.8545, "def": -0.7014, "elo": 1912.9}, "Brazil": {"att": 0.9863, "def": -0.6558, "elo": 1945.4}, "Cameroon": {"att": 0.2584, "def": -0.6191, "elo": 1635.0}, "Canada": {"att": 0.5302, "def": -0.6272, "elo": 1757.5}, "Chile": {"att": 0.3261, "def": -0.4622, "elo": 1682.5}, "China": {"att": -0.2307, "def": -0.0124, "elo": 1416.8}, "Colombia": {"att": 0.6253, "def": -0.9531, "elo": 1952.5}, "Costa Rica": {"att": 0.3533, "def": -0.0431, "elo": 1626.6}, "Croatia": {"att": 0.575, "def": -0.3137, "elo": 1778.8}, "DR Congo": {"att": 0.2548, "def": -0.6754, "elo": 1692.1}, "Denmark": {"att": 0.7393, "def": -0.4646, "elo": 1859.8}, "Ecuador": {"att": 0.1445, "def": -1.039, "elo": 1827.1}, "Egypt": {"att": 0.4246, "def": -0.7578, "elo": 1726.3}, "England": {"att": 1.0174, "def": -0.7796, "elo": 2096.2}, "France": {"att": 0.9338, "def": -0.759, "elo": 2002.0}, "Germany": {"att": 0.9266, "def": -0.7514, "elo": 1856.4}, "Greece": {"att": 0.3328, "def": -0.479, "elo": 1723.7}, "Hong Kong": {"att": -0.1846, "def": -0.0361, "elo": 1256.7}, "Hungary": {"att": 0.1891, "def": -0.4372, "elo": 1668.3}, "Iran": {"att": 0.5264, "def": -0.6082, "elo": 1767.1}, "Italy": {"att": 0.7297, "def": -0.4996, "elo": 1891.3}, "Ivory Coast": {"att": 0.4, "def": -0.7601, "elo": 1735.9}, "Jamaica": {"att": 0.0599, "def": -0.3742, "elo": 1635.9}, "Japan": {"att": 0.766, "def": -0.7431, "elo": 1878.8}, "Jersey": {"att": 0.4278, "def": -0.0706, "elo": 1732.5}, "Jordan": {"att": 0.3974, "def": -0.2591, "elo": 1613.2}, "Mali": {"att": 0.268, "def": -0.7119, "elo": 1643.6}, "Mexico": {"att": 0.5405, "def": -0.6437, "elo": 1815.7}, "Morocco": {"att": 0.6363, "def": -1.0781, "elo": 1910.9}, "Netherlands": {"att": 0.9567, "def": -0.4889, "elo": 1930.4}, "Nigeria": {"att": 0.5743, "def": -0.4396, "elo": 1724.6}, "Northern Cyprus": {"att": 0.9565, "def": -0.3025, "elo": 1650.1}, "Northern Ireland": {"att": 0.0189, "def": -0.7047, "elo": 1612.7}, "Norway": {"att": 0.9642, "def": -0.4384, "elo": 1837.4}, "Panama": {"att": 0.2276, "def": -0.4564, "elo": 1664.7}, "Paraguay": {"att": 0.3926, "def": -0.7742, "elo": 1800.4}, "Peru": {"att": -0.0747, "def": -0.3968, "elo": 1630.1}, "Portugal": {"att": 0.8655, "def": -0.6514, "elo": 1930.6}, "Republic of Ireland": {"att": 0.2305, "def": -0.5401, "elo": 1619.0}, "Russia": {"att": 0.7169, "def": -0.622, "elo": 1733.6}, "Saudi Arabia": {"att": 0.1285, "def": -0.4797, "elo": 1654.7}, "Scotland": {"att": 0.2852, "def": -0.3256, "elo": 1656.3}, "Senegal": {"att": 0.7534, "def": -0.5334, "elo": 1763.4}, "Slovenia": {"att": 0.0686, "def": -0.7219, "elo": 1648.8}, "South Korea": {"att": 0.4593, "def": -0.4606, "elo": 1724.1}, "Spain": {"att": 0.9986, "def": -0.9939, "elo": 2231.7}, "Sweden": {"att": 0.6141, "def": -0.1928, "elo": 1724.1}, "Switzerland": {"att": 0.8057, "def": -0.784, "elo": 1909.1}, "Taiwan": {"att": -0.3619, "def": 0.6003, "elo": 1005.1}, "Thailand": {"att": 0.2418, "def": -0.2197, "elo": 1463.9}, "Turkey": {"att": 0.455, "def": -0.3258, "elo": 1665.5}, "United States": {"att": 0.7632, "def": -0.4334, "elo": 1785.4}, "Uruguay": {"att": 0.6169, "def": -0.8143, "elo": 1842.4}, "Uzbekistan": {"att": 0.3959, "def": -0.2439, "elo": 1636.6}, "Venezuela": {"att": 0.1787, "def": -0.4744, "elo": 1691.6}, "Vietnam": {"att": 0.1718, "def": -0.3866, "elo": 1485.8}}}}, "fixtures": [{"date": "2026-12-07", "league": "I1", "home": "Venezia", "away": "Sassuolo", "pH": 0.37, "pD": 0.2769, "pA": 0.3531, "pO25": 0.4686, "xgH": 1.28, "xgA": 1.27, "score": "1-1", "mktH": 0.4315, "mktD": 0.2722, "mktA": 0.2963, "oddsH": 2.17, "oddsD": 3.44, "oddsA": 3.16, "oddsO25": 1.73, "oddsU25": 2.03, "pick": "小2.5", "pickOdds": 2.03, "edge": 0.0788, "stake": 0.0191, "models": {"elo": [0.392, 0.263, 0.345], "dc": [0.313, 0.268, 0.419], "xgb": [0.405, 0.3, 0.295]}}, {"date": "2026-12-07", "league": "I1", "home": "Fiorentina", "away": "Cagliari", "pH": 0.4878, "pD": 0.2586, "pA": 0.2536, "pO25": 0.4837, "xgH": 1.54, "xgA": 1.07, "score": "1-1", "mktH": 0.5692, "mktD": 0.2372, "mktA": 0.1936, "oddsH": 1.65, "oddsD": 3.96, "oddsA": 4.85, "oddsO25": 1.68, "oddsU25": 2.1, "pick": "小2.5", "pickOdds": 2.1, "edge": 0.0842, "stake": 0.0191, "models": {"elo": [0.467, 0.256, 0.278], "dc": [0.5, 0.252, 0.248], "xgb": [0.497, 0.268, 0.235]}}, {"date": "2026-12-07", "league": "SP1", "home": "Sevilla", "away": "Malaga", "pH": 0.6559, "pD": 0.2051, "pA": 0.1391, "pO25": 0.5835, "xgH": 2.16, "xgA": 0.88, "score": "2-0", "mktH": 0.6586, "mktD": 0.2074, "mktA": 0.134, "oddsH": 1.42, "oddsD": 4.51, "oddsA": 6.98, "oddsO25": 1.75, "oddsU25": 2.01, "pick": "", "pickOdds": null, "edge": null, "stake": null, "models": {"elo": [0.611, 0.221, 0.167], "dc": [0.735, 0.163, 0.102], "xgb": [0.621, 0.231, 0.148]}}], "recent_results": [{"date": "2026-12-07", "league": "I1", "home": "Fiorentina", "away": "Cagliari", "hg": 3, "ag": 1, "mktH": 0.557}, {"date": "2026-12-07", "league": "I1", "home": "Venezia", "away": "Sassuolo", "hg": 2, "ag": 1, "mktH": 0.422}, {"date": "2026-12-07", "league": "SP1", "home": "Sevilla", "away": "Malaga", "hg": 6, "ag": 1, "mktH": 0.657}, {"date": "2026-12-06", "league": "D1", "home": "Elversberg", "away": "Stuttgart", "hg": 5, "ag": 2, "mktH": 0.313}, {"date": "2026-12-06", "league": "D1", "home": "Schalke 04", "away": "Dortmund", "hg": 0, "ag": 1, "mktH": 0.198}, {"date": "2026-12-06", "league": "E0", "home": "Everton", "away": "Fulham", "hg": 2, "ag": 2, "mktH": 0.421}, {"date": "2026-12-06", "league": "E0", "home": "Newcastle", "away": "Sunderland", "hg": 0, "ag": 1, "mktH": 0.548}, {"date": "2026-12-06", "league": "E0", "home": "Tottenham", "away": "Arsenal", "hg": 1, "ag": 1, "mktH": 0.247}, {"date": "2026-12-06", "league": "F1", "home": "Marseille", "away": "Nice", "hg": 1, "ag": 0, "mktH": 0.454}, {"date": "2026-12-06", "league": "F1", "home": "Rennes", "away": "Brest", "hg": 4, "ag": 3, "mktH": 0.496}, {"date": "2026-12-06", "league": "F1", "home": "Troyes", "away": "Lyon", "hg": 1, "ag": 2, "mktH": 0.254}, {"date": "2026-12-06", "league": "I1", "home": "Genoa", "away": "Torino", "hg": 2, "ag": 2, "mktH": 0.417}, {"date": "2026-12-06", "league": "I1", "home": "Juventus", "away": "Udinese", "hg": 4, "ag": 0, "mktH": 0.648}, {"date": "2026-12-06", "league": "I1", "home": "Lazio", "away": "Atalanta", "hg": 2, "ag": 2, "mktH": 0.493}, {"date": "2026-12-06", "league": "I1", "home": "Milan", "away": "Parma", "hg": 1, "ag": 0, "mktH": 0.747}, {"date": "2026-12-06", "league": "SP1", "home": "Ath Bilbao", "away": "Real Madrid", "hg": 1, "ag": 1, "mktH": 0.178}, {"date": "2026-12-06", "league": "SP1", "home": "Ath Madrid", "away": "Betis", "hg": 5, "ag": 6, "mktH": 0.586}, {"date": "2026-12-06", "league": "SP1", "home": "Getafe", "away": "Valencia", "hg": 0, "ag": 3, "mktH": 0.354}, {"date": "2026-12-06", "league": "SP1", "home": "Osasuna", "away": "Elche", "hg": 2, "ag": 0, "mktH": 0.519}, {"date": "2026-12-05", "league": "D1", "home": "Augsburg", "away": "FC Koln", "hg": 2, "ag": 0, "mktH": 0.481}, {"date": "2026-12-05", "league": "D1", "home": "Ein Frankfurt", "away": "Werder Bremen", "hg": 2, "ag": 1, "mktH": 0.467}, {"date": "2026-12-05", "league": "D1", "home": "Freiburg", "away": "Hoffenheim", "hg": 1, "ag": 1, "mktH": 0.513}, {"date": "2026-12-05", "league": "D1", "home": "Leverkusen", "away": "M'gladbach", "hg": 3, "ag": 1, "mktH": 0.686}, {"date": "2026-12-05", "league": "D1", "home": "RB Leipzig", "away": "Mainz", "hg": 1, "ag": 3, "mktH": 0.55}, {"date": "2026-12-05", "league": "D1", "home": "Union Berlin", "away": "Hamburg", "hg": 1, "ag": 2, "mktH": 0.4}, {"date": "2026-12-05", "league": "E0", "home": "Aston Villa", "away": "Crystal Palace", "hg": 3, "ag": 3, "mktH": 0.603}, {"date": "2026-12-05", "league": "E0", "home": "Bournemouth", "away": "Hull", "hg": 0, "ag": 2, "mktH": 0.701}, {"date": "2026-12-05", "league": "E0", "home": "Brentford", "away": "Man City", "hg": 1, "ag": 1, "mktH": 0.281}, {"date": "2026-12-05", "league": "E0", "home": "Chelsea", "away": "Liverpool", "hg": 3, "ag": 0, "mktH": 0.282}, {"date": "2026-12-05", "league": "E0", "home": "Leeds", "away": "Ipswich", "hg": 2, "ag": 1, "mktH": 0.664}, {"date": "2026-12-05", "league": "E0", "home": "Man United", "away": "Coventry", "hg": 3, "ag": 1, "mktH": 0.589}, {"date": "2026-12-05", "league": "E0", "home": "Nott'm Forest", "away": "Brighton", "hg": 0, "ag": 0, "mktH": 0.308}, {"date": "2026-12-05", "league": "F1", "home": "Lens", "away": "Le Havre", "hg": 0, "ag": 1, "mktH": 0.689}, {"date": "2026-12-05", "league": "F1", "home": "Lille", "away": "Auxerre", "hg": 1, "ag": 1, "mktH": 0.684}, {"date": "2026-12-05", "league": "F1", "home": "Monaco", "away": "Angers", "hg": 2, "ag": 1, "mktH": 0.776}, {"date": "2026-12-05", "league": "F1", "home": "Paris FC", "away": "Le Mans", "hg": 0, "ag": 0, "mktH": 0.66}, {"date": "2026-12-05", "league": "F1", "home": "Strasbourg", "away": "Lorient", "hg": 0, "ag": 2, "mktH": 0.46}, {"date": "2026-12-05", "league": "I1", "home": "Frosinone", "away": "Inter", "hg": 4, "ag": 4, "mktH": 0.168}, {"date": "2026-12-05", "league": "I1", "home": "Monza", "away": "Como", "hg": 2, "ag": 0, "mktH": 0.144}, {"date": "2026-12-05", "league": "I1", "home": "Napoli", "away": "Lecce", "hg": 0, "ag": 1, "mktH": 0.714}, {"date": "2026-12-05", "league": "SP1", "home": "Barcelona", "away": "Celta", "hg": 4, "ag": 1, "mktH": 0.8}, {"date": "2026-12-05", "league": "SP1", "home": "Santander", "away": "La Coruna", "hg": 1, "ag": 2, "mktH": 0.402}, {"date": "2026-12-05", "league": "SP1", "home": "Vallecano", "away": "Levante", "hg": 2, "ag": 1, "mktH": 0.52}, {"date": "2026-12-05", "league": "SP1", "home": "Villarreal", "away": "Sociedad", "hg": 3, "ag": 1, "mktH": 0.483}, {"date": "2026-12-04", "league": "D1", "home": "Bayern Munich", "away": "Paderborn", "hg": 1, "ag": 0, "mktH": 0.797}, {"date": "2026-12-04", "league": "F1", "home": "Toulouse", "away": "Paris SG", "hg": 0, "ag": 2, "mktH": 0.137}, {"date": "2026-12-04", "league": "I1", "home": "Bologna", "away": "Roma", "hg": 1, "ag": 0, "mktH": 0.237}, {"date": "2026-12-04", "league": "SP1", "home": "Alaves", "away": "Espanol", "hg": 2, "ag": 2, "mktH": 0.525}], "backtest": {"overall": [{"model": "Elo+Poisson", "n": 5759, "logloss": 0.9979, "brier": 0.5954, "rps": 0.2043, "acc": 0.5192, "ou_logloss": 0.6844, "ou_acc": 0.5468, "score_hit": 0.1201}, {"model": "Dixon-Coles", "n": 5759, "logloss": 0.9992, "brier": 0.5963, "rps": 0.2049, "acc": 0.5133, "ou_logloss": 0.6807, "ou_acc": 0.5709, "score_hit": 0.127}, {"model": "XGBoost", "n": 5759, "logloss": 0.995, "brier": 0.5935, "rps": 0.2036, "acc": 0.5227, "ou_logloss": 0.6795, "ou_acc": 0.5624, "score_hit": 0.1226}, {"model": "集成 Ensemble", "n": 5759, "logloss": 0.9945, "brier": 0.5932, "rps": 0.2035, "acc": 0.5208, "ou_logloss": 0.6772, "ou_acc": 0.5753, "score_hit": 0.1245}, {"model": "市場(去水賠率)", "n": 5759, "logloss": 0.9747, "brier": 0.5802, "rps": 0.1976, "acc": 0.5319, "ou_logloss": 0.666, "ou_acc": 0.5948, "score_hit": null}], "calibration": [{"bin": "0.0-0.1", "n": 1447, "predicted": 0.0643, "actual": 0.0491}, {"bin": "0.1-0.2", "n": 3842, "predicted": 0.1573, "actual": 0.1452}, {"bin": "0.2-0.3", "n": 10319, "predicted": 0.2541, "actual": 0.2575}, {"bin": "0.3-0.4", "n": 3598, "predicted": 0.3471, "actual": 0.3377}, {"bin": "0.4-0.5", "n": 2899, "predicted": 0.4479, "actual": 0.4622}, {"bin": "0.5-0.6", "n": 2064, "predicted": 0.5471, "actual": 0.5339}, {"bin": "0.6-0.7", "n": 1364, "predicted": 0.6453, "actual": 0.6606}, {"bin": "0.7-0.8", "n": 817, "predicted": 0.7456, "actual": 0.7589}, {"bin": "0.8-0.9", "n": 447, "predicted": 0.8438, "actual": 0.8949}, {"bin": "0.9-1.0", "n": 116, "predicted": 0.9311, "actual": 0.9224}]}};
@@ -387,7 +451,12 @@
     const tName = (en) => TEAM_ZH[en] ? `${TEAM_ZH[en]} ${en}` : en;
 
 
-    if (DATA.updated_at) document.getElementById("hdr-updated").textContent = `· 更新於 ${DATA.updated_at}`;
+    if (DATA.updated_at) {
+      document.getElementById("hdr-updated").textContent = `更新於 ${DATA.updated_at}`;
+      document.getElementById("hdr-updated-mobile").textContent = DATA.updated_at.slice(5, 16);
+    }
+    document.getElementById("badge-fx").textContent = (DATA.fixtures || []).length;
+    document.getElementById("badge-res").textContent = (DATA.recent_results || []).length;
 
     // ---------------- Math Helpers (Exact Poisson + Dixon-Coles) ----------------
     const MAX_G = 10;
@@ -443,15 +512,16 @@
     const pct = (v, d = 1) => `${(v * 100).toFixed(d)}%`;
     const fair = (v) => v > 0.005 ? (1 / v).toFixed(2) : "—";
 
-    // ---------------- Tabs ----------------
-    document.querySelectorAll(".tab-btn").forEach(btn => {
+    // ---------------- Tabs (iPad Sidebar + iPhone Bottom Bar) ----------------
+    const allTabs = document.querySelectorAll(".nav-btn, .mobile-tab");
+    allTabs.forEach(btn => {
       btn.addEventListener("click", () => {
-        document.querySelectorAll(".tab-btn").forEach(b => b.setAttribute("aria-selected", "false"));
-        btn.setAttribute("aria-selected", "true");
         const t = btn.dataset.tab;
+        allTabs.forEach(b => b.setAttribute("aria-selected", b.dataset.tab === t ? "true" : "false"));
         ["simulator", "fixtures", "results", "backtest"].forEach(id => {
           document.getElementById(`tab-${id}`).classList.toggle("hidden", id !== t);
         });
+        window.scrollTo({ top: 0, behavior: "smooth" });
       });
     });
 
@@ -838,11 +908,29 @@
         `;
       }
 
+      const cardsEl = document.getElementById("fx-cards");
       const tbody = document.getElementById("fx-tbody");
       if (!rows.length) {
+        cardsEl.innerHTML = `<div class="p-6 text-center text-xs text-[var(--muted-foreground)] bg-[var(--card)] border border-[var(--border)] rounded-xl">沒有符合條件的賽程</div>`;
         tbody.innerHTML = `<tr><td colspan="9" class="py-6 text-center text-[var(--muted-foreground)]">沒有符合條件的賽程</td></tr>`;
         return;
       }
+
+      cardsEl.innerHTML = rows.map(({ f, idx, best }) => `
+        <div class="p-3 rounded-xl border ${best ? "border-[var(--primary)]" : "border-[var(--border)]"} bg-[var(--card)] text-xs space-y-2 cursor-pointer" data-idx="${idx}">
+          <div class="flex items-center justify-between text-[var(--muted-foreground)] font-mono">
+            <span>${f.date.slice(5)} · ${f.league}</span>
+            <span>xG ${f.xgH.toFixed(1)}-${f.xgA.toFixed(1)} · 比分 ${f.score}</span>
+          </div>
+          <div class="font-semibold text-sm">${tName(f.home)} <span class="text-[var(--muted-foreground)] font-normal">vs</span> ${tName(f.away)}</div>
+          <div class="flex items-center justify-between font-mono">
+            <span>主/和/客 ${pct(f.pH, 0)} / ${pct(f.pD, 0)} / ${pct(f.pA, 0)}</span>
+            <span>大2.5 ${pct(f.pO25, 0)}</span>
+          </div>
+          ${best ? `<div class="px-2.5 py-1.5 rounded-lg border border-[var(--primary)] bg-[var(--background)] font-mono font-semibold">🎯 ${best.name} @${best.o.toFixed(2)} (+${(best.edge * 100).toFixed(0)}%, 注 ${(best.stake * 100).toFixed(1)}%)</div>` : ""}
+        </div>
+      `).join("");
+
       tbody.innerHTML = rows.map(({ f, idx, best }) => `
         <tr class="hover:bg-[var(--background)] cursor-pointer" data-idx="${idx}">
           <td class="py-2 px-3 font-mono whitespace-nowrap">${f.date.slice(5)}</td>
@@ -859,9 +947,9 @@
         </tr>
       `).join("");
 
-      tbody.querySelectorAll("tr[data-idx]").forEach(tr => {
-        tr.addEventListener("click", () => {
-          const f = DATA.fixtures[parseInt(tr.dataset.idx, 10)];
+      document.querySelectorAll("#fx-cards [data-idx], #fx-tbody [data-idx]").forEach(el => {
+        el.addEventListener("click", () => {
+          const f = DATA.fixtures[parseInt(el.dataset.idx, 10)];
           const best = computePick(f, minEdge, maxOdds, minConsensus, mktWeight);
           const d = document.getElementById("fx-detail");
           d.classList.remove("hidden");
@@ -877,6 +965,7 @@
               <div class="p-2 rounded border border-[var(--border)] bg-[var(--background)]">XGBoost：${pct(f.models.xgb[0], 0)} / ${pct(f.models.xgb[1], 0)} / ${pct(f.models.xgb[2], 0)}</div>
             </div>
           `;
+          d.scrollIntoView({ behavior: "smooth", block: "nearest" });
         });
       });
     }
@@ -961,11 +1050,28 @@
         ? `共 ${n} 場 ｜ 主勝 ${hWins} · 和 ${draws} · 客勝 ${aWins} ｜ 大2.5 ${pct(o25 / n, 0)}`
         : "沒有符合條件的賽果";
 
+      const cardsEl = document.getElementById("res-cards");
       const tbody = document.getElementById("res-tbody");
       if (!n) {
+        cardsEl.innerHTML = `<div class="p-6 text-center text-xs text-[var(--muted-foreground)] bg-[var(--card)] border border-[var(--border)] rounded-xl">沒有最近 3 日已完賽紀錄</div>`;
         tbody.innerHTML = `<tr><td colspan="8" class="py-6 text-center text-[var(--muted-foreground)]">沒有最近 3 日已完賽紀錄</td></tr>`;
         return;
       }
+      cardsEl.innerHTML = rows.map(r => {
+        const res = r.hg > r.ag ? "主勝" : (r.hg === r.ag ? "和局" : "客勝");
+        const isO25 = r.hg + r.ag > 2.5;
+        return `<div class="p-3 rounded-xl border border-[var(--border)] bg-[var(--card)] text-xs space-y-1.5">
+          <div class="flex items-center justify-between text-[var(--muted-foreground)] font-mono">
+            <span>${r.date.slice(5)} · ${r.league}</span>
+            <span>${res} · ${isO25 ? "大2.5" : "小2.5"}${r.mktH != null ? ` · 市場主勝 ${pct(r.mktH, 0)}` : ""}</span>
+          </div>
+          <div class="flex items-center justify-between gap-2">
+            <span class="${r.hg > r.ag ? "font-bold" : ""}">${tName(r.home)}</span>
+            <span class="font-mono font-bold px-2 py-0.5 rounded bg-[var(--background)] border border-[var(--border)] shrink-0">${r.hg} - ${r.ag}</span>
+            <span class="text-right ${r.ag > r.hg ? "font-bold" : ""}">${tName(r.away)}</span>
+          </div>
+        </div>`;
+      }).join("");
       tbody.innerHTML = rows.map(r => {
         const res = r.hg > r.ag ? "主勝" : (r.hg === r.ag ? "和局" : "客勝");
         const isO25 = r.hg + r.ag > 2.5;
