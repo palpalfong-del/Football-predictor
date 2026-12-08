@@ -120,6 +120,32 @@ def build_fixtures(predictor: Predictor, days: int = 7) -> list[dict]:
     return out
 
 
+def build_recent_results(predictor: Predictor, days: int = 3) -> list[dict]:
+    hist = predictor.hist
+    if hist.empty:
+        return []
+    club = hist[hist.league != "INT"]
+    latest = club.date.max() if not club.empty else hist.date.max()
+    cutoff = latest - pd.Timedelta(days=days)
+    sub = hist[hist.date >= cutoff].sort_values(["date", "league", "home"], ascending=[False, True, True])
+    out = []
+    for r in sub.itertuples():
+        mkt_h = None
+        if pd.notna(r.mkt_h) and pd.notna(r.mkt_d) and pd.notna(r.mkt_a) and min(r.mkt_h, r.mkt_d, r.mkt_a) > 1.01:
+            inv = [1.0 / r.mkt_h, 1.0 / r.mkt_d, 1.0 / r.mkt_a]
+            mkt_h = round(inv[0] / sum(inv), 3)
+        out.append({
+            "date": str(r.date)[:10],
+            "league": r.league,
+            "home": r.home,
+            "away": r.away,
+            "hg": int(r.hg),
+            "ag": int(r.ag),
+            "mktH": mkt_h,
+        })
+    return out
+
+
 def main() -> None:
     html = DASHBOARD_HTML.read_text(encoding="utf-8")
     m = re.search(r"const DATA = (\{.*?\});", html, flags=re.S)
@@ -132,6 +158,7 @@ def main() -> None:
         "updated_at": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
         "leagues": build_league_models(predictor),
         "fixtures": build_fixtures(predictor, days=7),
+        "recent_results": build_recent_results(predictor, days=3),
         "backtest": old_data.get("backtest", {"overall": [], "calibration": []}),
     }
 
