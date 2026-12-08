@@ -102,6 +102,35 @@ def cmd_teams(a):
     print(tbl.head(a.top).round(3).to_markdown())
 
 
+def cmd_results(a):
+    from .data import load_history
+    from .team_names import TEAM_ZH
+    df = load_history(resolve_leagues(a.leagues), refresh=a.refresh)
+    if df.empty:
+        print("沒有找到賽果資料。")
+        return
+    cutoff = df.date.max() - pd.Timedelta(days=a.days)
+    sub = df[df.date >= cutoff].sort_values(["date", "league", "home"], ascending=[False, True, True])
+    if sub.empty:
+        print(f"最近 {a.days} 天沒有已完賽紀錄。")
+        return
+    fmt_t = lambda t: f"{TEAM_ZH[t]} {t}" if t in TEAM_ZH else t
+    tbl = pd.DataFrame({
+        "日期": sub.date.dt.strftime("%m-%d"),
+        "賽事": sub.league,
+        "主隊": sub.home.map(fmt_t),
+        "比分": sub.hg.astype(int).astype(str) + " - " + sub.ag.astype(int).astype(str),
+        "客隊": sub.away.map(fmt_t),
+        "賽果": [
+            "主勝" if r.hg > r.ag else ("和局" if r.hg == r.ag else "客勝")
+            for r in sub.itertuples()
+        ],
+        "大小2.5": ["大2.5" if (r.hg + r.ag) > 2.5 else "小2.5" for r in sub.itertuples()],
+    })
+    print(f"最近 {a.days} 日賽果（截至 {df.date.max():%Y-%m-%d}，共 {len(tbl)} 場）：")
+    print(tbl.to_markdown(index=False))
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="fpredict", description="足球賽果預測系統")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -148,6 +177,12 @@ def main(argv=None):
     p.add_argument("--top", type=int, default=40)
     p.add_argument("--refresh", action="store_true")
     p.set_defaults(fn=cmd_teams)
+
+    p = sub.add_parser("results", help="查看最近幾日已完賽賽果")
+    p.add_argument("-l", "--leagues", nargs="+", default=["all"], help=f"賽事代碼（{codes}）")
+    p.add_argument("--days", type=int, default=3, help="最近幾天（預設 3）")
+    p.add_argument("--refresh", action="store_true")
+    p.set_defaults(fn=cmd_results)
 
     a = ap.parse_args(argv)
     a.fn(a)
