@@ -147,7 +147,11 @@ def load_extra(code: str, refresh: bool = False) -> pd.DataFrame:
     p = _fetch(f"{FD_BASE}/new/{code}.csv", DATA_DIR / "raw" / f"{code}.csv", 0 if refresh else 12)
     if p is None:
         return pd.DataFrame(columns=COLUMNS)
-    out = _normalize_extra(_read_csv(p), code)
+    raw = _read_csv(p)
+    lg = LEAGUES[code]
+    if lg.fd_league and "League" in raw.columns:
+        raw = raw[raw["League"].astype(str).str.strip() == lg.fd_league]
+    out = _normalize_extra(raw, code)
     return out[out.date.dt.year >= EXTRA_FIRST_YEAR]
 
 

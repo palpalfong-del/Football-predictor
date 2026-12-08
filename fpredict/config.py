@@ -29,10 +29,23 @@ class League:
 
 LEAGUES: dict[str, League] = {
     "E0": League("E0", "英超 Premier League", "main", tags=("europe",)),
+    "E1": League("E1", "英冠 Championship", "main", tags=("europe",)),
+    "E2": League("E2", "英甲 League One", "main", tags=("europe",)),
+    "E3": League("E3", "英乙 League Two", "main", tags=("europe",)),
+    "SC0": League("SC0", "蘇超 Scottish Prem", "main", tags=("europe",)),
     "SP1": League("SP1", "西甲 La Liga", "main", tags=("europe",)),
+    "SP2": League("SP2", "西乙 La Liga 2", "main", tags=("europe",)),
     "D1": League("D1", "德甲 Bundesliga", "main", tags=("europe",)),
+    "D2": League("D2", "德乙 2. Bundesliga", "main", tags=("europe",)),
     "I1": League("I1", "意甲 Serie A", "main", tags=("europe",)),
+    "I2": League("I2", "意乙 Serie B", "main", tags=("europe",)),
     "F1": League("F1", "法甲 Ligue 1", "main", tags=("europe",)),
+    "RUS": League("RUS", "俄超 Premier League", "extra", country="Russia",
+                  fd_league="Premier League", tags=("europe",)),
+    "SWZ": League("SWZ", "瑞士超 Super League", "extra", country="Switzerland",
+                  fd_league="Super League", tags=("europe",)),
+    "SWE": League("SWE", "瑞典超 Allsvenskan", "extra", country="Sweden",
+                  fd_league="Allsvenskan", tags=("europe",)),
     "CHN": League("CHN", "中超 Chinese Super League", "extra", country="China",
                   fd_league="Super League", tags=("asia",)),
     "JPN": League("JPN", "日職 J1 League", "extra", country="Japan",
@@ -43,7 +56,8 @@ LEAGUES: dict[str, League] = {
 
 LEAGUE_GROUPS = {
     "all": list(LEAGUES),
-    "europe": ["E0", "SP1", "D1", "I1", "F1"],
+    "europe": ["E0", "E1", "E2", "E3", "SC0", "SP1", "SP2", "D1", "D2", "I1", "I2", "F1", "RUS", "SWZ", "SWE"],
+    "top5": ["E0", "SP1", "D1", "I1", "F1"],
     "asia": ["CHN", "JPN"],
     "international": ["INT"],
 }
